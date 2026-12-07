@@ -25,9 +25,15 @@ function compatibilityTestedCypressVersions(): string[] {
   const workflow = yaml.parse(
     fs.readFileSync(path.join(root, ".github/workflows/test.yml"), "utf8")
   );
-  const versions =
-    workflow?.jobs?.["cypress-compatibility"]?.strategy?.matrix?.cypress;
-  return Array.isArray(versions) ? versions.map(String) : [];
+  const matrix = workflow?.jobs?.["cypress-compatibility"]?.strategy?.matrix;
+  // matrix.cypress as a list, or matrix.include entries with a cypress version each
+  const versions = [
+    ...(Array.isArray(matrix?.cypress) ? matrix.cypress : []),
+    ...(Array.isArray(matrix?.include)
+      ? matrix.include.map((entry: any) => entry?.cypress).filter((v: any) => v)
+      : []),
+  ];
+  return versions.map(String);
 }
 
 const manifests = [
