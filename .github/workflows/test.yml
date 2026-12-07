@@ -94,13 +94,15 @@ jobs:
           install-dependencies: true
 
       # The npm scripts run with --browser chrome, which Cypress resolves to the
-      # google-chrome binary on PATH. Put Chrome 157 first so it is used instead of
-      # the runner's Chrome.
+      # google-chrome-stable (or google-chrome) binary on PATH. Put Chrome 157 first
+      # under both names so it is used instead of the runner's Chrome.
       - name: Use Chrome 157 as google-chrome
         if: steps.setup-chrome.outcome == 'success'
         run: |
           mkdir -p "$RUNNER_TEMP/chrome-bin"
-          ln -s "${{ steps.setup-chrome.outputs.chrome-path }}" "$RUNNER_TEMP/chrome-bin/google-chrome"
+          for name in google-chrome-stable google-chrome; do
+            ln -s "${{ steps.setup-chrome.outputs.chrome-path }}" "$RUNNER_TEMP/chrome-bin/$name"
+          done
           echo "$RUNNER_TEMP/chrome-bin" >> "$GITHUB_PATH"
 
       - name: Verify Cypress version
