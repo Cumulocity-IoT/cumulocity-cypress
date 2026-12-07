@@ -7,50 +7,109 @@ on:
       - release/v**
       - next
 
-permissions: 
+permissions:
   contents: read
 
-jobs:
-  release:
-    name: "Run semantic release"
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      id-token: write  # Required for OIDC
+# releases of the same branch must not run in parallel
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
+jobs:
+  # Builds and packs the release. Runs project dependencies, so it has no write
+  # permissions and no access to secrets or OIDC tokens.
+  build:
+    name: Build release
     runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.prepare.outputs.released }}
+      version: ${{ steps.prepare.outputs.version }}
 
     steps:
       - name: Checkout project
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: 24
           cache: "npm"
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Update npm
-        run: npm install -g npm@latest
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Package
         run: npm run package
 
-      - name: Run semantic release
-        run: npx semantic-release --debug --repositoryUrl "$(git remote get-url origin | tr -d '\n')"
+      - name: Prepare release
+        id: prepare
+        run: node .github/release/release.mjs prepare --out release-out
+
+      - name: Upload release
+        if: steps.prepare.outputs.released == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: release-out/
+          if-no-files-found: error
+
+  # Publishes the packed release. Does not install or run project code.
+  publish:
+    name: Publish release
+    needs: build
+    if: needs.build.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      id-token: write # npm trusted publishing
+
+    steps:
+      - name: Checkout release script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/release
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # Node 24 includes npm >= 11.5.1, which is required for trusted publishing
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Download release
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: release-out
+
+      - name: Publish release
+        run: node .github/release/release.mjs publish --out release-out
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload Changelog.md
-        uses: actions/upload-artifact@v4
+  report-failure:
+    name: Report failure
+    needs: [build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Checkout release script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          name: CHANGELOG.md
-          path: CHANGELOG.md
+          sparse-checkout: .github/release
+          persist-credentials: false
+
+      - name: Open or update failure issue
+        run: node .github/release/release.mjs report-failure
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

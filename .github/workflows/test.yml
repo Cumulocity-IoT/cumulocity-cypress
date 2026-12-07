@@ -58,8 +58,9 @@ jobs:
   # The cypress job tests the Cypress version from package-lock.json (Cypress 16). This
   # job tests the older major versions within the supported peer dependency range, and
   # runs the c8yscrn CLI with them. 15.21.2 is the first Cypress 15 version that runs
-  # with Chrome 158 and later. Node 24, as the locked Cypress 16 requires Node 22 or
-  # later to install.
+  # with Chrome 158 and later. Cypress 13 and 14 fail with Chrome 158 ("* is not a valid
+  # URL"), so they run with their bundled Electron. Node 24, as the locked Cypress 16
+  # requires Node 22 or later to install.
   cypress-compatibility:
     name: cypress ${{ matrix.cypress }}
     runs-on: ubuntu-latest
@@ -67,7 +68,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cypress: ["13", "14", "15.21.2"]
+        include:
+          - cypress: "13"
+            browser: electron
+          - cypress: "14"
+            browser: electron
+          - cypress: "15.21.2"
+            browser: chrome
 
     steps:
       - name: Checkout code
@@ -87,15 +94,24 @@ jobs:
       - name: Verify Cypress version
         run: npx cypress verify && npx cypress version
 
-      - name: Run Cypress tests
-        run: npm run cypress
+      # Same as npm run cypress, with the browser from the matrix
+      - name: Run Cypress tests (${{ matrix.browser }})
+        env:
+          TZ: Europe/Berlin
+        run: >-
+          npx start-server-and-test start:cypress:server http://localhost:8080
+          "cypress run --project test --browser ${{ matrix.browser }} --config video=false"
 
       # Cypress 13 and 14 have no Cypress.expose(), so the option has no effect
       - name: Run Cypress tests with exposed credentials
         if: matrix.cypress == '15.21.2'
         run: npm run cypress:exposed
 
-      - name: Run c8yscrn smoke test
+      # Same as npm run test:c8yscrn, with the browser from the matrix
+      - name: Run c8yscrn smoke test (${{ matrix.browser }})
+        env:
+          C8Y_DISABLE_WEBSOCKET: "true"
         run: |
           npm run build
-          npm run test:c8yscrn
+          npx start-server-and-test start:cypress:server http://localhost:8080 \
+            "node dist/c8yscrn/c8yscrn.js run --config test/c8yscrn/smoke.config.yaml --folder test/c8yscrn/out --clear --browser ${{ matrix.browser }}"

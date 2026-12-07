@@ -1,0 +1,31 @@
+{
+  "tagPrefix": "v",
+  "branches": [
+    { "name": "main" },
+    { "name": "next", "channel": "next" },
+    {
+      "pattern": "^release/v(\\d+)(?:\\.(\\d+))?\\.x$",
+      "maintenance": true,
+      "channel": "v$1-lts"
+    }
+  ],
+  "releaseRules": [
+    { "breaking": true, "release": "major" },
+    { "revert": true, "release": "patch" },
+    { "type": "feat", "release": "minor" },
+    { "type": "fix", "release": "patch" },
+    { "type": "chore", "release": false },
+    { "type": "docs", "release": "patch" }
+  ],
+  "changelogFile": "CHANGELOG.md",
+  "npm": {
+    "pkgRoot": "dist",
+    "copyFiles": ["CHANGELOG.md"]
+  },
+  "github": {
+    "assetLabel": "Package (.tgz)",
+    "releasedLabel": "released",
+    "failureLabel": "release-failure",
+    "failureTitle": "The automated release is failing 🚨"
+  }
+}
